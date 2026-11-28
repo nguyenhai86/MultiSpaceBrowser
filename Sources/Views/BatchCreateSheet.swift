@@ -3,63 +3,45 @@ import SwiftUI
 struct BatchCreateSheet: View {
     @Environment(\.dismiss) private var dismiss
 
-    let onCreate: (String, String, Int, String, Bool) -> Void
+    let onCreate: (String, String, Int, Bool) -> Void
 
-    @State private var baseName: String = "Tài khoản"
-    @State private var homeURL: String = "https://"
+    @State private var homeURL: String = ""
+    @State private var baseName: String = "TK"
     @State private var count: Int = 5
-    @State private var iconName: String = "person.crop.circle.fill"
     @State private var useDesktopMode: Bool = false
 
     private var previewPrefix: String {
         let trimmed = baseName.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? "Tài khoản" : trimmed
+        return trimmed.isEmpty ? "TK" : trimmed
+    }
+
+    private var canCreate: Bool {
+        !homeURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     var body: some View {
         NavigationStack {
             Form {
-                Section("Tạo nhanh nhiều phân vùng tách biệt") {
-                    TextField("Tên nhóm (VD: Shopee, Facebook...)", text: $baseName)
-
-                    TextField("Trang web cần mở (VD: shopee.vn)", text: $homeURL)
+                Section("Thiết lập trang web") {
+                    TextField("Địa chỉ trang web (VD: shopee.vn)", text: $homeURL)
                         .keyboardType(.URL)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
 
+                    TextField("Tên nhóm (VD: TK, Acc, Shopee)", text: $baseName)
+
                     Stepper("Số phân vùng: \(count)", value: $count, in: 2...20)
 
-                    Toggle("Dùng giao diện Máy tính (Desktop)", isOn: $useDesktopMode)
+                    Toggle("Giao diện Máy tính (Desktop)", isOn: $useDesktopMode)
                 }
 
-                Section("Biểu tượng") {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6), spacing: 12) {
-                        ForEach(WebSpace.availableIcons, id: \.self) { symbol in
-                            Button {
-                                iconName = symbol
-                            } label: {
-                                Image(systemName: symbol)
-                                    .font(.title3)
-                                    .frame(width: 42, height: 42)
-                                    .foregroundStyle(iconName == symbol ? .white : .accentColor)
-                                    .background(
-                                        RoundedRectangle(cornerRadius: 10)
-                                            .fill(iconName == symbol ? Color.accentColor : Color(.secondarySystemFill))
-                                    )
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .padding(.vertical, 6)
-                }
-
-                Section("Xem trước") {
-                    Text("Sẽ tạo \(count) phân vùng độc lập: \(previewPrefix) 1, \(previewPrefix) 2 ... \(previewPrefix) \(count). Mỗi phân vùng có bộ nhớ cookie và phiên đăng nhập riêng biệt.")
+                Section {
+                    Text("Tạo \(count) phân vùng độc lập (\(previewPrefix) 1 → \(previewPrefix) \(count)) mở sẵn trang web trên với cookie và phiên đăng nhập hoàn toàn riêng biệt.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
             }
-            .navigationTitle("Clone hàng loạt")
+            .navigationTitle("Tạo nhanh phân vùng")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -67,11 +49,11 @@ struct BatchCreateSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Tạo \(count)") {
-                        let cleanedURL = homeURL.trimmingCharacters(in: .whitespacesAndNewlines) == "https://" ? "https://www.google.com" : homeURL
-                        onCreate(baseName, cleanedURL, count, iconName, useDesktopMode)
+                        onCreate(baseName, homeURL, count, useDesktopMode)
                         dismiss()
                     }
                     .fontWeight(.semibold)
+                    .disabled(!canCreate)
                 }
             }
         }

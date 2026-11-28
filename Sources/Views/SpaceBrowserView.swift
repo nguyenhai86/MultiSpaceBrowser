@@ -1,11 +1,11 @@
 import SwiftUI
-import UIKit
 
 struct SpaceBrowserView: View {
     @EnvironmentObject private var spaceStore: SpaceStore
     @EnvironmentObject private var sessionManager: WebSessionManager
 
     @Binding var activeSpaceID: UUID?
+    let onOpenManager: () -> Void
 
     var body: some View {
         if let activeID = activeSpaceID, let space = spaceStore.space(with: activeID) {
@@ -15,18 +15,12 @@ struct SpaceBrowserView: View {
             SpaceBrowserContentView(
                 space: space,
                 session: session,
-                activeSpaceID: $activeSpaceID
+                activeSpaceID: $activeSpaceID,
+                onOpenManager: onOpenManager
             )
             .id(space.id)
         } else {
-            VStack(spacing: 12) {
-                Text("Không tìm thấy phân vùng")
-                    .font(.headline)
-                Button("Quay lại danh sách") {
-                    activeSpaceID = nil
-                }
-                .buttonStyle(.borderedProminent)
-            }
+            Color(.systemBackground)
         }
     }
 }
@@ -38,33 +32,27 @@ private struct SpaceBrowserContentView: View {
     let space: WebSpace
     @ObservedObject var session: SpaceWebSession
     @Binding var activeSpaceID: UUID?
+    let onOpenManager: () -> Void
 
-    @State private var addressText: String = ""
-    @FocusState private var isAddressFocused: Bool
     @State private var showClearAlert = false
     @State private var showEditSheet = false
     @State private var toastMessage: String?
 
     var body: some View {
         VStack(spacing: 0) {
-            topBar
-
             if session.isLoading {
                 GeometryReader { proxy in
                     Rectangle()
                         .fill(space.accentColor)
-                        .frame(width: proxy.size.width * max(0.08, session.estimatedProgress), height: 2.5)
+                        .frame(width: proxy.size.width * max(0.08, session.estimatedProgress), height: 2)
                         .animation(.easeInOut(duration: 0.2), value: session.estimatedProgress)
                 }
-                .frame(height: 2.5)
-            } else {
-                Divider()
+                .frame(height: 2)
             }
 
             ZStack(alignment: .bottom) {
                 WebViewContainer(webView: session.webView)
                     .id(space.id)
-                    .ignoresSafeArea(.keyboard, edges: .bottom)
 
                 if let toastMessage {
                     Text(toastMessage)
@@ -73,213 +61,135 @@ private struct SpaceBrowserContentView: View {
                         .padding(.horizontal, 14)
                         .padding(.vertical, 8)
                         .background(Capsule().fill(.black.opacity(0.78)))
-                        .padding(.bottom, 14)
+                        .padding(.bottom, 12)
                         .transition(.opacity.combined(with: .move(edge: .bottom)))
                 }
             }
 
             Divider()
-            bottomBar
+            quickSwitcherBar
         }
         .background(Color(.systemBackground))
-        .onAppear {
-            addressText = session.currentURLString
-        }
-        .onChange(of: session.currentURLString) { _, newValue in
-            if !isAddressFocused {
-                addressText = newValue
-            }
-        }
-        .onChange(of: isAddressFocused) { _, focused in
-            if !focused {
-                addressText = session.currentURLString
-            }
-        }
-        .alert("Xóa dữ liệu phân vùng?", isPresented: $showClearAlert) {
+        .alert("Xóa cookie phân vùng?", isPresented: $showClearAlert) {
             Button("Hủy", role: .cancel) {}
             Button("Xóa & Đăng xuất", role: .destructive) {
                 Task {
                     await sessionManager.clearData(for: space)
                     spaceStore.resetLastURL(for: space.id)
-                    showToast("Đã xóa cookie của \(space.name)")
+                    showToast("Đã đăng xuất \(space.name)")
                 }
             }
         } message: {
-            Text("Toàn bộ cookie và phiên đăng nhập trong \"\(space.name)\" sẽ bị xóa. Các phân vùng khác không bị ảnh hưởng.")
+            Text("Xóa toàn bộ cookie và đăng xuất khỏi \"\(space.name)\". Các phân vùng khác không bị ảnh hưởng.")
         }
         .sheet(isPresented: $showEditSheet) {
-            SpaceEditorSheet(existingSpace: space) { name, homeURL, colorKey, iconName, useDesktopMode in
+            SpaceEditorSheet(existingSpace: space) { name, homeURL, colorKey, useDesktopMode in
+                let normalizedURL = URLHelper.normalize(homeURL)
+                let urlChanged = normalizedURL != space.homeURL
                 var updated = space
                 updated.name = name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? space.name : name
-                updated.homeURL = URLHelper.normalize(homeURL)
+                updated.homeURL = normalizedURL
+                if urlChanged {
+                    updated.lastURL = nil
+                }
                 updated.colorKey = colorKey
-                updated.iconName = iconName
                 updated.useDesktopMode = useDesktopMode
                 spaceStore.updateSpace(updated)
-                session.setDesktopMode(useDesktopMode, reload: true)
+                sessionManager.syncUpdatedSpace(updated, homeURLChanged: urlChanged)
             }
         }
     }
 
-    private var topBar: some View {
+    private var quickSwitcherBar: some View {
         HStack(spacing: 8) {
-            Button {
-                isAddressFocused = false
-                activeSpaceID = nil
-            } label: {
+            Button(action: onOpenManager) {
                 Image(systemName: "square.grid.2x2")
-                    .font(.body.weight(.semibold))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.secondary)
                     .frame(width: 34, height: 34)
-                    .background(Color(.secondarySystemFill), in: RoundedRectangle(cornerRadius: 10))
+                    .background(Color(.secondarySystemFill), in: Circle())
             }
-            .accessibilityLabel("Danh sách phân vùng")
+            .accessibilityLabel("Quản lý phân vùng")
 
-            HStack(spacing: 6) {
-                Image(systemName: addressText.lowercased().hasPrefix("https://") ? "lock.fill" : "globe")
-                    .font(.caption)
-                    .foregroundStyle(addressText.lowercased().hasPrefix("https://") ? .green : .secondary)
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(spaceStore.spaces) { item in
+                            let isSelected = item.id == space.id
+                            Button {
+                                activeSpaceID = item.id
+                                spaceStore.lastActiveSpaceID = item.id
+                            } label: {
+                                HStack(spacing: 5) {
+                                    Circle()
+                                        .fill(isSelected ? Color.white : item.accentColor)
+                                        .frame(width: 7, height: 7)
 
-                TextField("Nhập địa chỉ web hoặc tìm kiếm", text: $addressText)
-                    .font(.subheadline)
-                    .keyboardType(.URL)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .submitLabel(.go)
-                    .focused($isAddressFocused)
-                    .onSubmit {
-                        session.load(urlString: addressText)
-                        isAddressFocused = false
-                    }
-
-                if isAddressFocused && !addressText.isEmpty {
-                    Button {
-                        addressText = ""
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
-                } else {
-                    Button {
-                        if session.isLoading {
-                            session.webView.stopLoading()
-                        } else {
-                            session.webView.reload()
-                        }
-                    } label: {
-                        Image(systemName: session.isLoading ? "xmark" : "arrow.clockwise")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            }
-            .padding(.horizontal, 10)
-            .frame(height: 36)
-            .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10))
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .background(Color(.systemBackground))
-    }
-
-    private var bottomBar: some View {
-        HStack {
-            Button {
-                session.webView.goBack()
-            } label: {
-                Image(systemName: "chevron.left")
-                    .font(.title3)
-                    .frame(width: 40, height: 36)
-            }
-            .disabled(!session.canGoBack)
-
-            Button {
-                session.webView.goForward()
-            } label: {
-                Image(systemName: "chevron.right")
-                    .font(.title3)
-                    .frame(width: 40, height: 36)
-            }
-            .disabled(!session.canGoForward)
-
-            Spacer()
-
-            Menu {
-                Section("Chuyển nhanh phân vùng") {
-                    ForEach(spaceStore.spaces) { item in
-                        Button {
-                            isAddressFocused = false
-                            activeSpaceID = item.id
-                        } label: {
-                            Label(
-                                item.name,
-                                systemImage: item.id == space.id ? "checkmark.circle.fill" : item.iconName
-                            )
+                                    Text(item.name)
+                                        .font(.caption.weight(isSelected ? .semibold : .medium))
+                                        .lineLimit(1)
+                                }
+                                .foregroundStyle(isSelected ? .white : .primary)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 8)
+                                .background(
+                                    Capsule().fill(isSelected ? item.accentColor : Color(.secondarySystemFill))
+                                )
+                            }
+                            .buttonStyle(.plain)
+                            .id(item.id)
                         }
                     }
+                    .padding(.vertical, 2)
                 }
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: space.iconName)
-                        .font(.caption.bold())
-                    Text(space.name)
-                        .font(.subheadline.weight(.semibold))
-                        .lineLimit(1)
-                    Image(systemName: "chevron.up.chevron.down")
-                        .font(.caption2)
+                .onAppear {
+                    proxy.scrollTo(space.id, anchor: .center)
                 }
-                .foregroundStyle(.white)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 7)
-                .background(Capsule().fill(space.accentColor))
-            }
-
-            Spacer()
-
-            Button {
-                session.load(urlString: space.homeURL)
-            } label: {
-                Image(systemName: "house")
-                    .font(.body)
-                    .frame(width: 38, height: 36)
+                .onChange(of: space.id) { _, newID in
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        proxy.scrollTo(newID, anchor: .center)
+                    }
+                }
             }
 
             Menu {
+                Button {
+                    session.webView.reload()
+                } label: {
+                    Label("Tải lại trang", systemImage: "arrow.clockwise")
+                }
+
+                Button {
+                    session.load(urlString: space.homeURL)
+                } label: {
+                    Label("Về trang gốc", systemImage: "house")
+                }
+
                 Button {
                     var updated = space
                     updated.useDesktopMode.toggle()
                     spaceStore.updateSpace(updated)
                     session.setDesktopMode(updated.useDesktopMode, reload: true)
-                    showToast(updated.useDesktopMode ? "Đã bật chế độ Máy tính" : "Đã chuyển chế độ Di động")
+                    showToast(updated.useDesktopMode ? "Chế độ Máy tính" : "Chế độ Di động")
                 } label: {
                     Label(
-                        space.useDesktopMode ? "Chuyển sang giao diện Di động" : "Xem trang cho Máy tính",
+                        space.useDesktopMode ? "Giao diện Di động" : "Giao diện Máy tính",
                         systemImage: space.useDesktopMode ? "iphone" : "desktopcomputer"
                     )
                 }
 
                 Button {
-                    var source = space
-                    if !session.currentURLString.isEmpty {
-                        source.homeURL = session.currentURLString
-                    }
-                    let cloned = spaceStore.cloneSpace(source)
-                    activeSpaceID = cloned.id
-                } label: {
-                    Label("Clone sang phân vùng mới", systemImage: "plus.square.on.square")
-                }
-
-                Button {
-                    UIPasteboard.general.string = session.currentURLString
-                    showToast("Đã sao chép liên kết")
-                } label: {
-                    Label("Sao chép liên kết", systemImage: "doc.on.doc")
-                }
-
-                Button {
                     showEditSheet = true
                 } label: {
-                    Label("Chỉnh sửa phân vùng", systemImage: "pencil")
+                    Label("Sửa phân vùng / Đổi URL", systemImage: "pencil")
+                }
+
+                Button {
+                    let cloned = spaceStore.cloneSpace(space)
+                    activeSpaceID = cloned.id
+                    spaceStore.lastActiveSpaceID = cloned.id
+                } label: {
+                    Label("Clone phân vùng này", systemImage: "plus.square.on.square")
                 }
 
                 Divider()
@@ -290,14 +200,17 @@ private struct SpaceBrowserContentView: View {
                     Label("Xóa cookie / Đăng xuất", systemImage: "trash")
                 }
             } label: {
-                Image(systemName: "ellipsis.circle")
-                    .font(.title3)
-                    .frame(width: 38, height: 36)
+                Image(systemName: "ellipsis")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 34, height: 34)
+                    .background(Color(.secondarySystemFill), in: Circle())
             }
+            .accessibilityLabel("Tùy chọn phân vùng")
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 6)
-        .background(Color(.systemBackground))
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(.bar)
     }
 
     private func showToast(_ message: String) {
@@ -305,7 +218,7 @@ private struct SpaceBrowserContentView: View {
             toastMessage = message
         }
         Task {
-            try? await Task.sleep(for: .seconds(2))
+            try? await Task.sleep(for: .seconds(1.8))
             withAnimation {
                 if toastMessage == message {
                     toastMessage = nil

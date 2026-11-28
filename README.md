@@ -4,10 +4,9 @@
 
 ## Tính năng chính
 - **Tách biệt hoàn toàn dữ liệu (iOS 17+):** Mỗi phân vùng sử dụng một `WKWebsiteDataStore(forIdentifier: UUID)` riêng biệt. Toàn bộ Cookie, `localStorage`, `IndexedDB` và Cache được hệ điều hành lưu tách rời và **tự động nhớ lại** sau khi tắt/mở lại app.
-- **Sẵn 5 phân vùng khởi tạo:** Mở app lần đầu đã có sẵn 5 phân vùng (`Tài khoản 1` → `Tài khoản 5`), có thể đổi tên, màu sắc, biểu tượng, URL mặc định hoặc xóa/thêm không giới hạn.
-- **Clone hàng loạt:** Tạo nhanh 2–20 phân vùng độc lập cho cùng một trang web chỉ trong 1 lần bấm.
-- **Chuyển đổi tức thì trong trình duyệt:** Giữ nguyên các phiên đang mở trong bộ nhớ RAM và chuyển giữa các tài khoản bằng 1 chạm ở thanh công cụ phía dưới mà không cần tải lại trang.
-- **Tùy chọn nâng cao:** Chế độ trang web cho Máy tính (Desktop Mode) riêng từng phân vùng, chặn tự động nhảy ra app native (giữ luồng đăng nhập trong phân vùng), xóa cookie/đăng xuất riêng từng phân vùng.
+- **Giao diện tối giản toàn màn hình:** Không có thanh địa chỉ và thanh điều hướng rườm rà — chỉ giữ lại **1 thanh chuyển nhanh phân vùng gọn nhẹ ở cạnh dưới** để bấm 1 chạm chuyển giữa các tài khoản (vẫn hỗ trợ vuốt cạnh trái/phải của iOS để lùi/tiến).
+- **Thiết lập URL ngay khi tạo:** Khi tạo 1 phân vùng hoặc tạo nhanh hàng loạt (mặc định 5 tài khoản), bạn nhập trực tiếp địa chỉ trang web cần dùng; các lần mở app sau tự động vào thẳng phân vùng đang dùng gần nhất.
+- **Tùy chọn ẩn gọn trong menu `...`:** Tải lại trang, về trang gốc, sửa tên/đổi URL, bật/tắt chế độ Máy tính (Desktop), clone phân vùng mới, và xóa cookie/đăng xuất riêng từng phân vùng.
 
 ## Yêu cầu
 - iPhone/iPad chạy **iOS 17.0 trở lên**.

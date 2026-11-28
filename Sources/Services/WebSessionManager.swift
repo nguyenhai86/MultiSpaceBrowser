@@ -285,6 +285,14 @@ final class WebSessionManager: ObservableObject {
         loadedSpaceIDs.contains(id)
     }
 
+    func syncUpdatedSpace(_ space: WebSpace, homeURLChanged: Bool) {
+        guard let existing = sessions[space.id] else { return }
+        existing.setDesktopMode(space.useDesktopMode, reload: !homeURLChanged)
+        if homeURLChanged {
+            existing.load(urlString: space.homeURL)
+        }
+    }
+
     func clearData(for space: WebSpace) async {
         if let existing = sessions[space.id] {
             await existing.clearWebsiteData()

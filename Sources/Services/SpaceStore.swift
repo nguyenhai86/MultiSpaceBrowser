@@ -5,6 +5,21 @@ final class SpaceStore: ObservableObject {
     @Published var spaces: [WebSpace] = []
 
     private let storageURL: URL
+    private let lastActiveKey = "MultiSpaceBrowser.lastActiveSpaceID"
+
+    var lastActiveSpaceID: UUID? {
+        get {
+            guard let raw = UserDefaults.standard.string(forKey: lastActiveKey) else { return nil }
+            return UUID(uuidString: raw)
+        }
+        set {
+            if let newValue {
+                UserDefaults.standard.set(newValue.uuidString, forKey: lastActiveKey)
+            } else {
+                UserDefaults.standard.removeObject(forKey: lastActiveKey)
+            }
+        }
+    }
 
     init() {
         let baseDir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
@@ -20,20 +35,9 @@ final class SpaceStore: ObservableObject {
         if let data = try? Data(contentsOf: storageURL),
            let decoded = try? JSONDecoder().decode([WebSpace].self, from: data) {
             self.spaces = decoded
-            return
+        } else {
+            self.spaces = []
         }
-
-        // First launch: pre-create 5 isolated starter partitions.
-        let starterColors = ["blue", "indigo", "purple", "teal", "orange"]
-        self.spaces = (1...5).map { idx in
-            WebSpace(
-                name: "Tài khoản \(idx)",
-                homeURL: "https://www.google.com",
-                colorKey: starterColors[(idx - 1) % starterColors.count],
-                iconName: "person.crop.circle.fill"
-            )
-        }
-        save()
     }
 
     func save() {
@@ -49,12 +53,12 @@ final class SpaceStore: ObservableObject {
         name: String,
         homeURL: String,
         colorKey: String,
-        iconName: String,
+        iconName: String = "person.crop.circle.fill",
         useDesktopMode: Bool
     ) -> WebSpace {
         let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let space = WebSpace(
-            name: trimmedName.isEmpty ? "Phân vùng \(spaces.count + 1)" : trimmedName,
+            name: trimmedName.isEmpty ? "TK \(spaces.count + 1)" : trimmedName,
             homeURL: homeURL,
             colorKey: colorKey,
             iconName: iconName,
@@ -65,17 +69,18 @@ final class SpaceStore: ObservableObject {
         return space
     }
 
+    @discardableResult
     func batchAddSpaces(
         baseName: String,
         homeURL: String,
         count: Int,
-        iconName: String,
         useDesktopMode: Bool
-    ) {
+    ) -> [WebSpace] {
         let trimmedBase = baseName.trimmingCharacters(in: .whitespacesAndNewlines)
-        let prefix = trimmedBase.isEmpty ? "Tài khoản" : trimmedBase
+        let prefix = trimmedBase.isEmpty ? "TK" : trimmedBase
         let colors = WebSpace.availableColors.map(\.key)
         let existingCount = spaces.count
+        var created: [WebSpace] = []
 
         for index in 1...max(1, count) {
             let colorKey = colors[(existingCount + index - 1) % colors.count]
@@ -83,21 +88,22 @@ final class SpaceStore: ObservableObject {
                 name: "\(prefix) \(index)",
                 homeURL: homeURL,
                 colorKey: colorKey,
-                iconName: iconName,
+                iconName: "person.crop.circle.fill",
                 useDesktopMode: useDesktopMode
             )
             spaces.append(space)
+            created.append(space)
         }
         save()
+        return created
     }
 
     @discardableResult
     func cloneSpace(_ source: WebSpace) -> WebSpace {
         let colors = WebSpace.availableColors.map(\.key)
         let nextColor = colors[spaces.count % colors.count]
-        // Cloning intentionally creates a brand-new UUID so cookies/sessions are 100% isolated.
         let cloned = WebSpace(
-            name: "\(source.name) (Bản sao)",
+            name: "\(source.name) (Clone)",
             homeURL: source.homeURL,
             lastURL: nil,
             colorKey: nextColor,
@@ -135,6 +141,9 @@ final class SpaceStore: ObservableObject {
 
     func deleteSpace(id: UUID, sessionManager: WebSessionManager) {
         spaces.removeAll { $0.id == id }
+        if lastActiveSpaceID == id {
+            lastActiveSpaceID = spaces.first?.id
+        }
         save()
         sessionManager.destroyAndRemoveDataStore(for: id)
     }
