@@ -24,6 +24,11 @@
 4. Đợi khoảng 2–4 phút cho đến khi hiện dấu tick xanh.
 5. Bấm vào lượt chạy vừa xong → kéo xuống mục **Artifacts** → tải về **`MultiSpaceBrowser-IPA`** và giải nén để lấy file `MultiSpaceBrowser.ipa`.
 
+### Hoặc build nhanh bằng **Codemagic** (500 phút Mac M2 miễn phí/tháng)
+1. Đăng nhập https://codemagic.io bằng tài khoản GitHub → bấm **Add application** → chọn repo `MultiSpaceBrowser` → chọn loại **iOS App** (sử dụng file `codemagic.yaml`).
+2. Bấm **Check for configuration file** → chọn nhánh `main` → bấm **Start new build** (workflow **Build Unsigned iOS IPA**).
+3. Đợi ~1–2 phút, sau đó tải trực tiếp file **`MultiSpaceBrowser.ipa`** ngay ở mục **Artifacts** bên trái màn hình build.
+
 ---
 
 ## Bước 2: Cài `MultiSpaceBrowser.ipa` lên iPhone (Không cần Mac)
