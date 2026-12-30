@@ -31,8 +31,14 @@
 	<string>Cho phép trang web truy cập camera (quét QR, chụp ảnh tải lên).</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Cho phép trang web truy cập micro khi gọi thoại hoặc ghi âm.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Sử dụng Face ID để bảo vệ các phân vùng và tài khoản đã đăng nhập trong MultiSpace.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Cho phép chọn ảnh từ thư viện để tải lên trang web.</string>
+	<key>UIFileSharingEnabled</key>
+	<true/>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<true/>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

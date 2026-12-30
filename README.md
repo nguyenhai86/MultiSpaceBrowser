@@ -4,9 +4,11 @@
 
 ## Tính năng chính
 - **Tách biệt hoàn toàn dữ liệu (iOS 17+):** Mỗi phân vùng sử dụng một `WKWebsiteDataStore(forIdentifier: UUID)` riêng biệt. Toàn bộ Cookie, `localStorage`, `IndexedDB` và Cache được hệ điều hành lưu tách rời và **tự động nhớ lại** sau khi tắt/mở lại app.
-- **Giao diện tối giản toàn màn hình:** Không có thanh địa chỉ và thanh điều hướng rườm rà — chỉ giữ lại **1 thanh chuyển nhanh phân vùng gọn nhẹ ở cạnh dưới** để bấm 1 chạm chuyển giữa các tài khoản (vẫn hỗ trợ vuốt cạnh trái/phải của iOS để lùi/tiến).
-- **Thiết lập URL ngay khi tạo:** Khi tạo 1 phân vùng hoặc tạo nhanh hàng loạt (mặc định 5 tài khoản), bạn nhập trực tiếp địa chỉ trang web cần dùng; các lần mở app sau tự động vào thẳng phân vùng đang dùng gần nhất.
-- **Tùy chọn ẩn gọn trong menu `...`:** Tải lại trang, về trang gốc, sửa tên/đổi URL, bật/tắt chế độ Máy tính (Desktop), clone phân vùng mới, và xóa cookie/đăng xuất riêng từng phân vùng.
+- **Điều hướng Tiến / Lùi đầy đủ:** Hỗ trợ cả nút **Lùi (`<`) / Tiến (`>`)** gọn nhẹ ngay trên thanh dưới (nhấn giữ để xem danh sách lịch sử trang như Safari) lẫn vuốt cạnh trái/phải của iOS, kéo xuống để tải lại (pull-to-refresh), xử lý lỗi tải trang và tự phục hồi khi iOS thu hồi RAM.
+- **Hỗ trợ OAuth Popup & Tải tệp:** Mở cửa sổ popup (`window.open`) dùng chung cookie của phân vùng hiện tại để đăng nhập Google/Facebook không bị lỗi; hỗ trợ tải tệp xuống lưu vào ứng dụng Tệp (Files).
+- **Proxy riêng theo từng phân vùng (iOS 17+):** Hỗ trợ cấu hình Proxy **HTTP / SOCKS5** (kèm tài khoản/mật khẩu và dán nhanh `ip:port:user:pass`) độc lập cho từng phân vùng.
+- **Quản lý nhiều tài khoản tiện lợi:** Tạo 1 phân vùng hoặc tạo nhanh hàng loạt (2–20 phân vùng), tìm kiếm, ghi chú tài khoản, chọn màu & biểu tượng riêng, đi tới URL nhanh / sao chép / chia sẻ / mở bằng Safari, và sao lưu/khôi phục danh sách phân vùng (JSON).
+- **Tối ưu RAM, hiển thị & bảo mật:** Giới hạn & giải phóng RAM phân vùng nền, chỉnh độ phóng to trang (`75%–150%`), tự động tải lại theo chu kỳ, chế độ Máy tính/Di động, ẩn nhanh thanh dưới (toàn màn hình), và khóa ứng dụng bằng **Face ID / Touch ID**.
 
 ## Yêu cầu
 - iPhone/iPad chạy **iOS 17.0 trở lên**.

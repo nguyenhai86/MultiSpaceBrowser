@@ -1,5 +1,19 @@
 import Foundation
 
+enum SpaceBackupError: LocalizedError {
+    case invalidFormat
+    case emptyBackup
+
+    var errorDescription: String? {
+        switch self {
+        case .invalidFormat:
+            return "Tệp sao lưu không đúng định dạng JSON của MultiSpace."
+        case .emptyBackup:
+            return "Tệp sao lưu không chứa phân vùng nào."
+        }
+    }
+}
+
 @MainActor
 final class SpaceStore: ObservableObject {
     @Published var spaces: [WebSpace] = []
@@ -54,7 +68,11 @@ final class SpaceStore: ObservableObject {
         homeURL: String,
         colorKey: String,
         iconName: String = "person.crop.circle.fill",
-        useDesktopMode: Bool
+        useDesktopMode: Bool,
+        note: String = "",
+        pageZoom: Double = 1.0,
+        autoRefreshInterval: Int = 0,
+        proxy: SpaceProxyConfig = SpaceProxyConfig()
     ) -> WebSpace {
         let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let space = WebSpace(
@@ -62,7 +80,11 @@ final class SpaceStore: ObservableObject {
             homeURL: homeURL,
             colorKey: colorKey,
             iconName: iconName,
-            useDesktopMode: useDesktopMode
+            useDesktopMode: useDesktopMode,
+            note: note.trimmingCharacters(in: .whitespacesAndNewlines),
+            pageZoom: pageZoom,
+            autoRefreshInterval: autoRefreshInterval,
+            proxy: proxy
         )
         spaces.append(space)
         save()
@@ -74,6 +96,7 @@ final class SpaceStore: ObservableObject {
         baseName: String,
         homeURL: String,
         count: Int,
+        iconName: String = "person.crop.circle.fill",
         useDesktopMode: Bool
     ) -> [WebSpace] {
         let trimmedBase = baseName.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -88,7 +111,7 @@ final class SpaceStore: ObservableObject {
                 name: "\(prefix) \(index)",
                 homeURL: homeURL,
                 colorKey: colorKey,
-                iconName: "person.crop.circle.fill",
+                iconName: iconName,
                 useDesktopMode: useDesktopMode
             )
             spaces.append(space)
@@ -108,7 +131,11 @@ final class SpaceStore: ObservableObject {
             lastURL: nil,
             colorKey: nextColor,
             iconName: source.iconName,
-            useDesktopMode: source.useDesktopMode
+            useDesktopMode: source.useDesktopMode,
+            note: source.note,
+            pageZoom: source.pageZoom,
+            autoRefreshInterval: source.autoRefreshInterval,
+            proxy: source.proxy
         )
         if let idx = spaces.firstIndex(where: { $0.id == source.id }) {
             spaces.insert(cloned, at: idx + 1)
@@ -155,5 +182,90 @@ final class SpaceStore: ObservableObject {
 
     func space(with id: UUID) -> WebSpace? {
         spaces.first { $0.id == id }
+    }
+
+    // MARK: - Backup & Restore
+
+    func exportBackupData() throws -> Data {
+        let payload = SpaceBackupPayload(spaces: spaces)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        encoder.dateEncodingStrategy = .iso8601
+        return try encoder.encode(payload)
+    }
+
+    @discardableResult
+    func importBackupData(
+        _ data: Data,
+        replaceExisting: Bool,
+        sessionManager: WebSessionManager
+    ) throws -> Int {
+        let importedSpaces: [WebSpace]
+        let isoDecoder = JSONDecoder()
+        isoDecoder.dateDecodingStrategy = .iso8601
+
+        if let payload = try? isoDecoder.decode(SpaceBackupPayload.self, from: data) {
+            importedSpaces = payload.spaces
+        } else if let direct = try? isoDecoder.decode([WebSpace].self, from: data) {
+            importedSpaces = direct
+        } else if let fallback = try? JSONDecoder().decode([WebSpace].self, from: data) {
+            importedSpaces = fallback
+        } else {
+            throw SpaceBackupError.invalidFormat
+        }
+
+        guard !importedSpaces.isEmpty else {
+            throw SpaceBackupError.emptyBackup
+        }
+
+        if replaceExisting {
+            let oldIDs = spaces.map(\.id)
+            for id in oldIDs {
+                sessionManager.destroyAndRemoveDataStore(for: id)
+            }
+            spaces = importedSpaces.map { item in
+                WebSpace(
+                    id: UUID(),
+                    name: item.name,
+                    homeURL: item.homeURL,
+                    lastURL: nil,
+                    colorKey: item.colorKey,
+                    iconName: item.iconName,
+                    useDesktopMode: item.useDesktopMode,
+                    note: item.note,
+                    pageZoom: item.pageZoom,
+                    autoRefreshInterval: item.autoRefreshInterval,
+                    proxy: item.proxy,
+                    createdAt: item.createdAt
+                )
+            }
+            lastActiveSpaceID = spaces.first?.id
+        } else {
+            let existingIDs = Set(spaces.map(\.id))
+            let prepared = importedSpaces.map { item -> WebSpace in
+                let freshID = existingIDs.contains(item.id) ? UUID() : item.id
+                return WebSpace(
+                    id: freshID,
+                    name: item.name,
+                    homeURL: item.homeURL,
+                    lastURL: nil,
+                    colorKey: item.colorKey,
+                    iconName: item.iconName,
+                    useDesktopMode: item.useDesktopMode,
+                    note: item.note,
+                    pageZoom: item.pageZoom,
+                    autoRefreshInterval: item.autoRefreshInterval,
+                    proxy: item.proxy,
+                    createdAt: item.createdAt
+                )
+            }
+            spaces.append(contentsOf: prepared)
+            if lastActiveSpaceID == nil {
+                lastActiveSpaceID = spaces.first?.id
+            }
+        }
+
+        save()
+        return importedSpaces.count
     }
 }

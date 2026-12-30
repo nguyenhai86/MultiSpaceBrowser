@@ -8,30 +8,58 @@ struct SpaceListView: View {
     @Binding var activeSpaceID: UUID?
     let isSheet: Bool
 
+    @State private var searchText = ""
     @State private var showCreateSingle = false
     @State private var showBatchCreate = false
+    @State private var showSettings = false
     @State private var editingSpace: WebSpace?
     @State private var clearingSpace: WebSpace?
     @State private var deletingSpace: WebSpace?
+
+    private var isSearching: Bool {
+        !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private var filteredSpaces: [WebSpace] {
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !query.isEmpty else { return spaceStore.spaces }
+        return spaceStore.spaces.filter { space in
+            space.name.lowercased().contains(query)
+                || space.displayHost.lowercased().contains(query)
+                || space.homeURL.lowercased().contains(query)
+                || space.note.lowercased().contains(query)
+                || (space.proxy.displaySummary?.lowercased().contains(query) ?? false)
+        }
+    }
 
     var body: some View {
         NavigationStack {
             Group {
                 if spaceStore.spaces.isEmpty {
                     emptyStateView
+                } else if filteredSpaces.isEmpty {
+                    ContentUnavailableView.search(text: searchText)
                 } else {
                     List {
                         Section {
-                            ForEach(spaceStore.spaces) { space in
+                            ForEach(filteredSpaces) { space in
                                 spaceRow(space)
                             }
-                            .onMove { source, destination in
+                            .onMove(perform: isSearching ? nil : { source, destination in
                                 spaceStore.moveSpaces(from: source, to: destination)
-                            }
+                            })
                         } header: {
-                            Text("Phân vùng (\(spaceStore.spaces.count))")
+                            HStack {
+                                Text(isSearching ? "Kết quả (\(filteredSpaces.count))" : "Phân vùng (\(spaceStore.spaces.count))")
+                                Spacer()
+                                if sessionManager.loadedSpaceIDs.count > 0 {
+                                    Text("RAM: \(sessionManager.loadedSpaceIDs.count)")
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
                         } footer: {
-                            Text("Mỗi phân vùng có cookie và phiên đăng nhập tách biệt, tự lưu lại cho lần sau.")
+                            Text("Mỗi phân vùng có cookie, phiên đăng nhập và tùy chọn Proxy tách biệt, tự lưu lại cho lần sau.")
                         }
                     }
                     .listStyle(.insetGrouped)
@@ -39,18 +67,26 @@ struct SpaceListView: View {
             }
             .navigationTitle("Phân vùng")
             .navigationBarTitleDisplayMode(.inline)
+            .searchable(text: $searchText, prompt: "Tìm tên, trang web, ghi chú, proxy...")
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    if isSheet && !spaceStore.spaces.isEmpty {
-                        Button("Đóng") { dismiss() }
-                    } else if !spaceStore.spaces.isEmpty {
-                        EditButton()
+                    HStack(spacing: 12) {
+                        if isSheet && !spaceStore.spaces.isEmpty {
+                            Button("Đóng") { dismiss() }
+                        }
+
+                        Button {
+                            showSettings = true
+                        } label: {
+                            Image(systemName: "gearshape")
+                        }
+                        .accessibilityLabel("Cài đặt")
                     }
                 }
 
                 ToolbarItem(placement: .topBarTrailing) {
                     HStack(spacing: 12) {
-                        if isSheet && !spaceStore.spaces.isEmpty {
+                        if !spaceStore.spaces.isEmpty && !isSearching {
                             EditButton()
                         }
 
@@ -73,23 +109,32 @@ struct SpaceListView: View {
                     }
                 }
             }
+            .sheet(isPresented: $showSettings) {
+                AppSettingsSheet(activeSpaceID: $activeSpaceID)
+            }
             .sheet(isPresented: $showCreateSingle) {
-                SpaceEditorSheet(defaultIndex: spaceStore.spaces.count + 1) { name, homeURL, colorKey, useDesktopMode in
+                SpaceEditorSheet(defaultIndex: spaceStore.spaces.count + 1) { draft in
                     let created = spaceStore.addSpace(
-                        name: name,
-                        homeURL: homeURL,
-                        colorKey: colorKey,
-                        useDesktopMode: useDesktopMode
+                        name: draft.name,
+                        homeURL: draft.homeURL,
+                        colorKey: draft.colorKey,
+                        iconName: draft.iconName,
+                        useDesktopMode: draft.useDesktopMode,
+                        note: draft.note,
+                        pageZoom: draft.pageZoom,
+                        autoRefreshInterval: draft.autoRefreshInterval,
+                        proxy: draft.proxy
                     )
                     selectSpace(created.id)
                 }
             }
             .sheet(isPresented: $showBatchCreate) {
-                BatchCreateSheet { baseName, homeURL, count, useDesktopMode in
+                BatchCreateSheet { baseName, homeURL, count, iconName, useDesktopMode in
                     let created = spaceStore.batchAddSpaces(
                         baseName: baseName,
                         homeURL: homeURL,
                         count: count,
+                        iconName: iconName,
                         useDesktopMode: useDesktopMode
                     )
                     if let first = created.first {
@@ -98,19 +143,30 @@ struct SpaceListView: View {
                 }
             }
             .sheet(item: $editingSpace) { space in
-                SpaceEditorSheet(existingSpace: space) { name, homeURL, colorKey, useDesktopMode in
-                    let normalizedURL = URLHelper.normalize(homeURL)
+                SpaceEditorSheet(existingSpace: space) { draft in
+                    let normalizedURL = URLHelper.normalize(draft.homeURL)
                     let urlChanged = normalizedURL != space.homeURL
+                    let proxyChanged = draft.proxy != space.proxy
                     var updated = space
-                    updated.name = name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? space.name : name
+                    let trimmedName = draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
+                    updated.name = trimmedName.isEmpty ? space.name : trimmedName
                     updated.homeURL = normalizedURL
                     if urlChanged {
                         updated.lastURL = nil
                     }
-                    updated.colorKey = colorKey
-                    updated.useDesktopMode = useDesktopMode
+                    updated.colorKey = draft.colorKey
+                    updated.iconName = draft.iconName
+                    updated.useDesktopMode = draft.useDesktopMode
+                    updated.note = draft.note.trimmingCharacters(in: .whitespacesAndNewlines)
+                    updated.pageZoom = WebSpace.clampedZoom(draft.pageZoom)
+                    updated.autoRefreshInterval = max(0, draft.autoRefreshInterval)
+                    updated.proxy = draft.proxy
                     spaceStore.updateSpace(updated)
-                    sessionManager.syncUpdatedSpace(updated, homeURLChanged: urlChanged)
+                    sessionManager.syncUpdatedSpace(
+                        updated,
+                        homeURLChanged: urlChanged,
+                        proxyChanged: proxyChanged
+                    )
                 }
             }
             .alert(
@@ -163,15 +219,33 @@ struct SpaceListView: View {
 
     private func spaceRow(_ space: WebSpace) -> some View {
         let isCurrent = space.id == activeSpaceID
+        let isLoaded = sessionManager.isLoaded(space.id)
 
         return HStack(spacing: 12) {
             Button {
                 selectSpace(space.id)
             } label: {
                 HStack(spacing: 12) {
-                    Circle()
-                        .fill(space.accentColor)
-                        .frame(width: 14, height: 14)
+                    ZStack(alignment: .bottomTrailing) {
+                        Image(systemName: space.iconName)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 34, height: 34)
+                            .background(
+                                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                    .fill(space.accentColor)
+                            )
+
+                        if isLoaded {
+                            Circle()
+                                .fill(.green)
+                                .frame(width: 9, height: 9)
+                                .overlay(
+                                    Circle().stroke(Color(.secondarySystemGroupedBackground), lineWidth: 1.5)
+                                )
+                                .offset(x: 2, y: 2)
+                        }
+                    }
 
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 6) {
@@ -185,12 +259,37 @@ struct SpaceListView: View {
                                     .font(.caption2.weight(.semibold))
                                     .foregroundStyle(space.accentColor)
                             }
+
+                            if space.proxy.isEnabled {
+                                Text("Proxy")
+                                    .font(.caption2.weight(.medium))
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 5)
+                                    .padding(.vertical, 1)
+                                    .background(Capsule().fill(.teal))
+                            }
+
+                            if space.useDesktopMode {
+                                Text("PC")
+                                    .font(.caption2.weight(.medium))
+                                    .foregroundStyle(.secondary)
+                                    .padding(.horizontal, 5)
+                                    .padding(.vertical, 1)
+                                    .background(Capsule().fill(Color(.tertiarySystemFill)))
+                            }
                         }
 
                         Text(space.displayHost)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
+
+                        if !space.note.isEmpty {
+                            Text(space.note)
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
                     }
 
                     Spacer()
@@ -209,7 +308,7 @@ struct SpaceListView: View {
                 Button {
                     editingSpace = space
                 } label: {
-                    Label("Sửa tên / URL", systemImage: "pencil")
+                    Label("Sửa tên / Proxy / URL", systemImage: "pencil")
                 }
 
                 Button {
